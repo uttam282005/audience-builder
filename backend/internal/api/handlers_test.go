@@ -140,6 +140,41 @@ func TestPreviewEndpoint_ValidationError(t *testing.T) {
 	}
 }
 
+func TestPreviewEndpoint_EmptyName(t *testing.T) {
+	handler := setupTestServer(t)
+
+	for _, name := range []string{"", " \t "} {
+		t.Run(name, func(t *testing.T) {
+			payload, err := json.Marshal(model.PreviewRequest{
+				Name: name,
+				AsOf: "2026-09-29T00:00:00.000Z",
+				Conditions: []model.Condition{
+					{EventType: model.EventTypeProductView, Operator: model.OperatorAtLeast, Count: 1, WithinDays: 7},
+				},
+			})
+			if err != nil {
+				t.Fatalf("failed encoding request: %v", err)
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/v1/audiences/preview", bytes.NewReader(payload))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 Bad Request, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var errResp model.ErrorResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+				t.Fatalf("failed decoding error response: %v", err)
+			}
+			if errResp.Error != "validation_error" || len(errResp.Details) != 1 || errResp.Details[0].Field != "name" {
+				t.Errorf("expected validation error on name, got %+v", errResp)
+			}
+		})
+	}
+}
+
 func TestPreviewEndpoint_MalformedJSON(t *testing.T) {
 	handler := setupTestServer(t)
 
