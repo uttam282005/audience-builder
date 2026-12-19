@@ -50,6 +50,28 @@ func TestHealthEndpoint(t *testing.T) {
 	if body["status"] != "ok" {
 		t.Errorf("expected status 'ok', got %q", body["status"])
 	}
+	if body["version"] != "dev" {
+		t.Errorf("expected version 'dev', got %q", body["version"])
+	}
+}
+
+func TestHealthEndpoint_OverriddenVersion(t *testing.T) {
+	originalVersion := api.Version
+	api.Version = "test-version"
+	t.Cleanup(func() { api.Version = originalVersion })
+
+	handler := setupTestServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("failed parsing health response: %v", err)
+	}
+	if body["version"] != "test-version" {
+		t.Errorf("expected version 'test-version', got %q", body["version"])
+	}
 }
 
 func TestPreviewEndpoint_Success(t *testing.T) {
