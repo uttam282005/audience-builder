@@ -13,7 +13,9 @@ import (
 	"github.com/mable/audience-builder/backend/internal/validator"
 )
 
-// Version is the application version reported by the health endpoint.
+// Version is the application version reported by the health endpoint. It defaults
+// to "dev" and can be overridden at build time with
+// -ldflags "-X github.com/mable/audience-builder/backend/internal/api.Version=...".
 var Version = "dev"
 
 // Server holds dependencies for HTTP handlers.
