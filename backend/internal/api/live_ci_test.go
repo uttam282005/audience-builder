@@ -3,7 +3,7 @@ package api_test
 import "testing"
 
 func TestLiveCIFix(t *testing.T) {
-	if 2+2 != 5 {
-		t.Fatal("intentional CI failure for live aier Phase 3 test: change expectation to 4")
+	if 2+2 != 4 {
+		t.Fatal("expected 2 + 2 to equal 4")
 	}
 }
