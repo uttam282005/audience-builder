@@ -13,6 +13,9 @@ import (
 	"github.com/mable/audience-builder/backend/internal/validator"
 )
 
+// Version is the application version reported by the health endpoint.
+var Version = "dev"
+
 // Server holds dependencies for HTTP handlers.
 type Server struct {
 	logger *slog.Logger
@@ -42,7 +45,7 @@ func NewServer(logger *slog.Logger, eval *evaluator.Evaluator) http.Handler {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":    "ok",
-		"version":   "1.0.0",
+		"version":   Version,
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
 	})
 }
