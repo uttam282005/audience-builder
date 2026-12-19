@@ -16,6 +16,9 @@ import (
 // Version is the application version reported by the health endpoint. It defaults
 // to "dev" and can be overridden at build time with
 // -ldflags "-X github.com/mable/audience-builder/backend/internal/api.Version=...".
+// For example, from the backend directory:
+//
+//	go build -ldflags "-X github.com/mable/audience-builder/backend/internal/api.Version=1.2.3" ./cmd/server
 var Version = "dev"
 
 // Server holds dependencies for HTTP handlers.
