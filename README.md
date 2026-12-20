@@ -110,6 +110,14 @@ cd frontend
 npm run build
 ```
 
+### Frontend Test Suite
+Runs the frontend tests for the audience form, API client, and preview result states:
+
+```bash
+cd frontend
+npm test
+```
+
 ---
 
 ## How to Preview an Audience
