@@ -8,6 +8,7 @@ import (
 	"github.com/mable/audience-builder/backend/internal/validator"
 )
 
+// TestValidatePreviewRequest_Valid checks that a well-formed request passes and its timestamp is parsed.
 func TestValidatePreviewRequest_Valid(t *testing.T) {
 	req := &model.PreviewRequest{
 		Name: "Viewed but not purchased",
@@ -39,6 +40,25 @@ func TestValidatePreviewRequest_Valid(t *testing.T) {
 	}
 }
 
+// TestValidatePreviewRequest_AcceptsDateOnlyAndLimits checks date-only UTC timestamps and the maximum lookback.
+func TestValidatePreviewRequest_AcceptsDateOnlyAndLimits(t *testing.T) {
+	req := &model.PreviewRequest{
+		Name: "valid",
+		AsOf: "2026-09-29",
+		Conditions: []model.Condition{{
+			EventType: model.EventTypePageView, Operator: model.OperatorExactly,
+			Count: 0, WithinDays: 365,
+		}},
+	}
+	if errs := validator.ValidatePreviewRequest(req); len(errs) != 0 {
+		t.Fatalf("expected valid request, got %+v", errs)
+	}
+	if req.ParsedAsOf.Format("2006-01-02") != "2026-09-29" || req.ParsedAsOf.Location() != time.UTC {
+		t.Errorf("expected parsed UTC date, got %v", req.ParsedAsOf)
+	}
+}
+
+// TestValidatePreviewRequest_InvalidCases checks rejection of invalid names, timestamps, conditions, event types, operators, counts, and lookbacks.
 func TestValidatePreviewRequest_InvalidCases(t *testing.T) {
 	tests := []struct {
 		name          string
