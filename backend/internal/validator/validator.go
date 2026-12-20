@@ -1,3 +1,5 @@
+// Package validator enforces preview request rules for rule names, as-of dates,
+// and conditions, including valid event types, operators, counts, and day ranges.
 package validator
 
 import (
