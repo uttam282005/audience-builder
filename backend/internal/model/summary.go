@@ -12,7 +12,8 @@ func CountNonEmpty(items []string) int {
 	return count
 }
 
-// HasItems reports whether items contains at least one item.
+// HasItems reports whether items contains at least one item. It returns false
+// for nil or empty slices.
 func HasItems(items []string) bool {
 	return len(items) > 0
 }
