@@ -24,6 +24,7 @@ func setupTestServer(t *testing.T) http.Handler {
 	if err := db.SeedData(); err != nil {
 		t.Fatalf("failed to seed test store: %v", err)
 	}
+	t.Cleanup(func() { db.Close() })
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	eval := evaluator.New(db)
@@ -208,6 +209,31 @@ func TestPreviewEndpoint_MalformedJSON(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 Bad Request, got %d", rec.Code)
+	}
+}
+
+func TestPreviewEndpoint_RejectsUnknownFieldAndOversizedBody(t *testing.T) {
+	handler := setupTestServer(t)
+	tests := []struct{ name, body string }{
+		{name: "unknown field", body: `{"name":"x","asOf":"2026-09-29","conditions":[],"extra":true}`},
+		{name: "oversized body", body: `{"padding":"` + string(bytes.Repeat([]byte("x"), 1<<20)) + `"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/v1/audiences/preview", bytes.NewBufferString(tt.body))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 Bad Request, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var resp model.ErrorResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Error != "invalid_json" {
+				t.Errorf("expected invalid_json, got %q", resp.Error)
+			}
+		})
 	}
 }
 

@@ -16,10 +16,23 @@ func setupTestDB(t *testing.T) *store.DB {
 	if err != nil {
 		t.Fatalf("failed to open in-memory db: %v", err)
 	}
+	t.Cleanup(func() { db.Close() })
 	if err := db.SeedData(); err != nil {
 		t.Fatalf("failed to seed test db: %v", err)
 	}
 	return db
+}
+
+func addEventUser(t *testing.T, db *store.DB, id string, events ...string) {
+	t.Helper()
+	if _, err := db.Exec("INSERT INTO users (anonymous_id, created_at) VALUES (?, ?)", id, "2026-01-01T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	for i, timestamp := range events {
+		if _, err := db.Exec("INSERT INTO events (id, anonymous_id, event_type, timestamp) VALUES (?, ?, ?, ?)", id+string(rune('a'+i)), id, string(model.EventTypeProductView), timestamp); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestEvaluator_CanonicalScenario(t *testing.T) {
@@ -183,7 +196,9 @@ func TestEvaluator_EmptyMatchScenario(t *testing.T) {
 
 func TestEvaluator_FutureEventsExcluded(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
+	if err := db.SeedData(); err != nil {
+		t.Fatal(err)
+	}
 
 	eval := evaluator.New(db)
 
@@ -212,6 +227,51 @@ func TestEvaluator_FutureEventsExcluded(t *testing.T) {
 	for _, member := range resp.Members {
 		if member.AnonymousID == "anon_future_events" {
 			t.Errorf("anon_future_events should not have matched asOf 2026-09-29T00:00:00Z")
+		}
+	}
+}
+
+func TestEvaluator_BoundariesOrderingAndExactly(t *testing.T) {
+	db := setupTestDB(t)
+	if _, err := db.Exec("DELETE FROM events; DELETE FROM users;"); err != nil {
+		t.Fatal(err)
+	}
+	asOf, _ := time.Parse(time.RFC3339, "2026-09-29T00:00:00Z")
+	addEventUser(t, db, "b", "2026-09-22T00:00:00Z", "2026-09-29T00:00:00Z")
+	addEventUser(t, db, "a", "2026-09-29T00:00:00Z", "2026-09-29T00:00:01Z")
+	addEventUser(t, db, "c", "2026-09-21T23:59:59Z", "2026-09-30T00:00:00Z")
+	req := &model.PreviewRequest{Name: "boundary", AsOf: "2026-09-29T00:00:00Z", ParsedAsOf: asOf, Conditions: []model.Condition{{EventType: model.EventTypeProductView, Operator: model.OperatorExactly, Count: 2, WithinDays: 7}}}
+	resp, err := evaluator.New(db).Evaluate(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Total != 1 || len(resp.Members) != 1 || resp.Members[0].AnonymousID != "b" {
+		t.Fatalf("expected only boundary member b, got %+v", resp.Members)
+	}
+	if len(resp.Members[0].Evidence) != 1 || resp.Members[0].Evidence[0].ObservedCount != 2 {
+		t.Fatalf("unexpected evidence: %+v", resp.Members[0].Evidence)
+	}
+}
+
+func TestEvaluator_ZeroEventConditionAndStableOrdering(t *testing.T) {
+	db := setupTestDB(t)
+	if _, err := db.Exec("DELETE FROM events; DELETE FROM users;"); err != nil {
+		t.Fatal(err)
+	}
+	addEventUser(t, db, "z")
+	addEventUser(t, db, "a")
+	asOf, _ := time.Parse(time.RFC3339, "2026-09-29T00:00:00Z")
+	req := &model.PreviewRequest{Name: "none", AsOf: "2026-09-29T00:00:00Z", ParsedAsOf: asOf, Conditions: []model.Condition{{EventType: model.EventTypePurchase, Operator: model.OperatorExactly, Count: 0, WithinDays: 7}}}
+	resp, err := evaluator.New(db).Evaluate(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Total != 2 || resp.Members[0].AnonymousID != "a" || resp.Members[1].AnonymousID != "z" {
+		t.Fatalf("expected sorted zero-event members, got %+v", resp.Members)
+	}
+	for _, member := range resp.Members {
+		if member.Evidence[0].ObservedCount != 0 {
+			t.Errorf("expected zero evidence for %s: %+v", member.AnonymousID, member.Evidence)
 		}
 	}
 }

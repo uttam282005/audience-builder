@@ -39,6 +39,23 @@ func TestValidatePreviewRequest_Valid(t *testing.T) {
 	}
 }
 
+func TestValidatePreviewRequest_AcceptsDateOnlyAndLimits(t *testing.T) {
+	req := &model.PreviewRequest{
+		Name: "valid",
+		AsOf: "2026-09-29",
+		Conditions: []model.Condition{{
+			EventType: model.EventTypePageView, Operator: model.OperatorExactly,
+			Count: 0, WithinDays: 365,
+		}},
+	}
+	if errs := validator.ValidatePreviewRequest(req); len(errs) != 0 {
+		t.Fatalf("expected valid request, got %+v", errs)
+	}
+	if req.ParsedAsOf.Format("2006-01-02") != "2026-09-29" || req.ParsedAsOf.Location() != time.UTC {
+		t.Errorf("expected parsed UTC date, got %v", req.ParsedAsOf)
+	}
+}
+
 func TestValidatePreviewRequest_InvalidCases(t *testing.T) {
 	tests := []struct {
 		name          string
