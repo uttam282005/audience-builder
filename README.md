@@ -200,13 +200,15 @@ curl -s -X POST http://localhost:8080/v1/audiences/preview \
 ```
 
 #### Health Check:
+`GET /health` returns the `Version` variable in its `version` field; it defaults to `"dev"`.
+
 ```bash
 curl -i http://localhost:8080/health
 ```
 ```json
 {
   "status": "ok",
-  "version": "1.0.0",
+  "version": "dev",
   "timestamp": "2026-10-01T21:15:00Z"
 }
 ```
