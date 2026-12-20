@@ -110,6 +110,14 @@ cd frontend
 npm run build
 ```
 
+### Frontend Test Suite
+Runs the frontend tests for the audience form, API client, and preview result states:
+
+```bash
+cd frontend
+npm test
+```
+
 ---
 
 ## How to Preview an Audience
@@ -238,6 +246,3 @@ The seed dataset contains deterministic test personas calibrated against referen
 - [Master Engineering Specification (SPEC.md)](SPEC.md)
 - [Architectural Design Document (docs/DESIGN.md)](docs/DESIGN.md)
 - [AI Usage Log (docs/AI_USAGE.md)](docs/AI_USAGE.md)
-# Development
-
-Run the frontend test suite from the `frontend` directory with `npm test`.
