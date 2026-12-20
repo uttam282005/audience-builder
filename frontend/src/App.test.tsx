@@ -11,6 +11,7 @@ vi.mock('./api/client', () => ({
 describe('App retry', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  // Confirms retry repeats the failed preview payload and then displays its result.
   it('retries the last submitted request', async () => {
     vi.mocked(previewAudience)
       .mockRejectedValueOnce(new Error('Temporary failure'))

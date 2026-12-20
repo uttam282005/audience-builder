@@ -13,6 +13,7 @@ function renderForm(timestamp = asOf) {
 }
 
 describe('AudienceForm', () => {
+  // Checks that valid form values are normalized into the preview request payload.
   it('submits a trimmed name, timestamp, and condition payload', async () => {
     const user = userEvent.setup();
     const { onSubmit } = renderForm();
@@ -30,6 +31,7 @@ describe('AudienceForm', () => {
     });
   });
 
+  // Each invalid input must be announced accessibly and stop the submit callback.
   it.each([
     ['name', (user: ReturnType<typeof userEvent.setup>) => user.clear(screen.getByLabelText('Audience name'))],
     ['timestamp', (_user: ReturnType<typeof userEvent.setup>) => undefined],
