@@ -10,6 +10,7 @@ import (
 	"github.com/mable/audience-builder/backend/internal/store"
 )
 
+// setupTestDB opens and seeds an isolated in-memory database for evaluator tests.
 func setupTestDB(t *testing.T) *store.DB {
 	t.Helper()
 	db, err := store.Open(":memory:")
@@ -23,6 +24,7 @@ func setupTestDB(t *testing.T) *store.DB {
 	return db
 }
 
+// addEventUser inserts a user and product-view events at the supplied timestamps.
 func addEventUser(t *testing.T, db *store.DB, id string, events ...string) {
 	t.Helper()
 	if _, err := db.Exec("INSERT INTO users (anonymous_id, created_at) VALUES (?, ?)", id, "2026-01-01T00:00:00Z"); err != nil {
