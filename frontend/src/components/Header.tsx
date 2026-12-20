@@ -17,6 +17,7 @@ export function formatAsOfDate(isoStr: string): string {
   }
 }
 
+/** Renders the Mable Audience Builder branding and the “As of” date. */
 export const Header: React.FC<HeaderProps> = ({ asOf }) => {
   const formattedDate = formatAsOfDate(asOf);
 
