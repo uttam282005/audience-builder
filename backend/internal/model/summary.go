@@ -2,6 +2,7 @@
 package model
 
 // CountNonEmpty returns the number of items that are not empty strings.
+// Whitespace-only strings count as non-empty.
 func CountNonEmpty(items []string) int {
 	count := 0
 	for _, item := range items {
