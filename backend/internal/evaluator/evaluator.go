@@ -1,3 +1,4 @@
+// Package evaluator evaluates audience rules against event data and returns matching members with evidence.
 package evaluator
 
 import (
