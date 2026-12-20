@@ -1,3 +1,4 @@
+// Package store provides database access and seeding for application data.
 package store
 
 import (
