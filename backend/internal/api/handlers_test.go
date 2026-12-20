@@ -24,12 +24,14 @@ func setupTestServer(t *testing.T) http.Handler {
 	if err := db.SeedData(); err != nil {
 		t.Fatalf("failed to seed test store: %v", err)
 	}
+	t.Cleanup(func() { db.Close() })
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	eval := evaluator.New(db)
 	return api.NewServer(logger, eval)
 }
 
+// TestHealthEndpoint checks the health endpoint's status and response fields.
 func TestHealthEndpoint(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -55,6 +57,7 @@ func TestHealthEndpoint(t *testing.T) {
 	}
 }
 
+// TestHealthEndpoint_OverriddenVersion checks that the health response uses the configured version.
 func TestHealthEndpoint_OverriddenVersion(t *testing.T) {
 	originalVersion := api.Version
 	api.Version = "test-version"
@@ -74,6 +77,7 @@ func TestHealthEndpoint_OverriddenVersion(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_Success checks a valid preview request returns the expected audience.
 func TestPreviewEndpoint_Success(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -122,6 +126,7 @@ func TestPreviewEndpoint_Success(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_ValidationError checks invalid request fields return structured validation details.
 func TestPreviewEndpoint_ValidationError(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -162,6 +167,7 @@ func TestPreviewEndpoint_ValidationError(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_EmptyName checks empty and whitespace-only names are rejected.
 func TestPreviewEndpoint_EmptyName(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -197,6 +203,7 @@ func TestPreviewEndpoint_EmptyName(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_MalformedJSON checks malformed JSON receives a bad request response.
 func TestPreviewEndpoint_MalformedJSON(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -211,6 +218,33 @@ func TestPreviewEndpoint_MalformedJSON(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_RejectsUnknownFieldAndOversizedBody checks strict JSON decoding and request size limits.
+func TestPreviewEndpoint_RejectsUnknownFieldAndOversizedBody(t *testing.T) {
+	handler := setupTestServer(t)
+	tests := []struct{ name, body string }{
+		{name: "unknown field", body: `{"name":"x","asOf":"2026-09-29","conditions":[],"extra":true}`},
+		{name: "oversized body", body: `{"padding":"` + string(bytes.Repeat([]byte("x"), 1<<20)) + `"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/v1/audiences/preview", bytes.NewBufferString(tt.body))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 Bad Request, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var resp model.ErrorResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Error != "invalid_json" {
+				t.Errorf("expected invalid_json, got %q", resp.Error)
+			}
+		})
+	}
+}
+
+// TestCORSPreflight checks OPTIONS requests receive the expected CORS headers and status.
 func TestCORSPreflight(t *testing.T) {
 	handler := setupTestServer(t)
 
