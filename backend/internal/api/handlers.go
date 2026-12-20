@@ -27,7 +27,8 @@ type Server struct {
 	eval   *evaluator.Evaluator
 }
 
-// NewServer constructs the HTTP server and router.
+// NewServer constructs the HTTP server and router, registering GET /health and
+// POST /v1/audiences/preview.
 func NewServer(logger *slog.Logger, eval *evaluator.Evaluator) http.Handler {
 	s := &Server{
 		logger: logger,
