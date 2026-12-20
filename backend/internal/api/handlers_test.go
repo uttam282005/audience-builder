@@ -31,6 +31,7 @@ func setupTestServer(t *testing.T) http.Handler {
 	return api.NewServer(logger, eval)
 }
 
+// TestHealthEndpoint checks the health endpoint's status and response fields.
 func TestHealthEndpoint(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -56,6 +57,7 @@ func TestHealthEndpoint(t *testing.T) {
 	}
 }
 
+// TestHealthEndpoint_OverriddenVersion checks that the health response uses the configured version.
 func TestHealthEndpoint_OverriddenVersion(t *testing.T) {
 	originalVersion := api.Version
 	api.Version = "test-version"
@@ -75,6 +77,7 @@ func TestHealthEndpoint_OverriddenVersion(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_Success checks a valid preview request returns the expected audience.
 func TestPreviewEndpoint_Success(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -123,6 +126,7 @@ func TestPreviewEndpoint_Success(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_ValidationError checks invalid request fields return structured validation details.
 func TestPreviewEndpoint_ValidationError(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -163,6 +167,7 @@ func TestPreviewEndpoint_ValidationError(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_EmptyName checks empty and whitespace-only names are rejected.
 func TestPreviewEndpoint_EmptyName(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -198,6 +203,7 @@ func TestPreviewEndpoint_EmptyName(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_MalformedJSON checks malformed JSON receives a bad request response.
 func TestPreviewEndpoint_MalformedJSON(t *testing.T) {
 	handler := setupTestServer(t)
 
@@ -212,6 +218,7 @@ func TestPreviewEndpoint_MalformedJSON(t *testing.T) {
 	}
 }
 
+// TestPreviewEndpoint_RejectsUnknownFieldAndOversizedBody checks strict JSON decoding and request size limits.
 func TestPreviewEndpoint_RejectsUnknownFieldAndOversizedBody(t *testing.T) {
 	handler := setupTestServer(t)
 	tests := []struct{ name, body string }{
@@ -237,6 +244,7 @@ func TestPreviewEndpoint_RejectsUnknownFieldAndOversizedBody(t *testing.T) {
 	}
 }
 
+// TestCORSPreflight checks OPTIONS requests receive the expected CORS headers and status.
 func TestCORSPreflight(t *testing.T) {
 	handler := setupTestServer(t)
 

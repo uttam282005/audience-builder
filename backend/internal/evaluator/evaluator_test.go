@@ -35,6 +35,7 @@ func addEventUser(t *testing.T, db *store.DB, id string, events ...string) {
 	}
 }
 
+// TestEvaluator_CanonicalScenario checks combined at_least and exactly conditions, matched members, and evidence counts.
 func TestEvaluator_CanonicalScenario(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -120,6 +121,7 @@ func TestEvaluator_CanonicalScenario(t *testing.T) {
 	}
 }
 
+// TestEvaluator_ConvertedBuyerScenario checks that a recent purchaser matches and reports one observed purchase.
 func TestEvaluator_ConvertedBuyerScenario(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -159,6 +161,7 @@ func TestEvaluator_ConvertedBuyerScenario(t *testing.T) {
 	}
 }
 
+// TestEvaluator_EmptyMatchScenario checks that unmet count requirements produce an empty audience.
 func TestEvaluator_EmptyMatchScenario(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
@@ -194,6 +197,7 @@ func TestEvaluator_EmptyMatchScenario(t *testing.T) {
 	}
 }
 
+// TestEvaluator_FutureEventsExcluded checks that events after asOf do not contribute to audience membership.
 func TestEvaluator_FutureEventsExcluded(t *testing.T) {
 	db := setupTestDB(t)
 	if err := db.SeedData(); err != nil {
@@ -231,6 +235,7 @@ func TestEvaluator_FutureEventsExcluded(t *testing.T) {
 	}
 }
 
+// TestEvaluator_BoundariesOrderingAndExactly checks inclusive lookback/asOf boundaries and exactly-count evidence.
 func TestEvaluator_BoundariesOrderingAndExactly(t *testing.T) {
 	db := setupTestDB(t)
 	if _, err := db.Exec("DELETE FROM events; DELETE FROM users;"); err != nil {
@@ -253,6 +258,7 @@ func TestEvaluator_BoundariesOrderingAndExactly(t *testing.T) {
 	}
 }
 
+// TestEvaluator_ZeroEventConditionAndStableOrdering checks zero-event matching and deterministic member ordering.
 func TestEvaluator_ZeroEventConditionAndStableOrdering(t *testing.T) {
 	db := setupTestDB(t)
 	if _, err := db.Exec("DELETE FROM events; DELETE FROM users;"); err != nil {
