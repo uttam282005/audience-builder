@@ -1,3 +1,4 @@
+// Package model defines audience request and response models.
 package model
 
 import "time"
