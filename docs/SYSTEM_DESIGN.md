@@ -4,11 +4,56 @@ This document describes the architecture implemented in this repository. The app
 
 ## Components and preview flow
 
+```mermaid
+flowchart LR
+    Frontend["Frontend<br/>React and TypeScript"] -->|POST /v1/audiences/preview| API["Go API handler"]
+    API -->|Validate PreviewRequest| Validator["Domain validator"]
+    API -->|Validated request| Evaluator["Audience evaluator"]
+    Evaluator -->|SQL query| SQLite[("SQLite store<br/>users and events")]
+    SQLite -->|Matching IDs and counts| Evaluator
+    Evaluator -->|PreviewResponse with evidence| API
+    API -->|JSON response| Frontend
+```
+
 The frontend is a React and TypeScript single-page application built with Vite. `App` owns the selected `asOf` time, request/result state, loading and error state, and the last request for retry. `AudienceForm` builds a named set of conditions and performs basic client-side checks; `AudienceResults` displays matching members, evidence, empty/loading states, and retryable errors. `Header` displays the as-of date. The typed API client selects its base URL from `VITE_API_URL`, or uses localhost during local development and the configured hosted backend otherwise. It submits previews with `fetch`.
 
 The backend is a Go HTTP service. `cmd/server` reads configuration, opens and seeds the SQLite store, constructs the evaluator and API handler, and serves HTTP. The API layer owns routing, JSON decoding, validation, response envelopes, CORS, request logging, and panic recovery. The validator enforces the domain contract; the evaluator builds and runs the SQLite query; the store owns schema initialization and deterministic sample data.
 
 For a preview, the form sends `POST /v1/audiences/preview` with JSON. The handler caps the body at 1 MiB, rejects unknown JSON fields, decodes a `PreviewRequest`, validates it, then invokes the evaluator with the request context. The evaluator returns matching members and evidence. The handler serializes a JSON response, which the frontend renders. A failed fetch or non-2xx response is represented as an `ApiError`; the UI retains the request so the operator can retry.
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant Form as AudienceForm
+    participant App
+    participant Client as Typed API client
+    participant API as Go API handler
+    participant Validator as Domain validator
+    participant Evaluator as Audience evaluator
+    participant SQLite as SQLite store
+    participant Results as AudienceResults
+
+    Operator->>Form: Submit audience conditions
+    Form->>App: onSubmit(PreviewRequest)
+    App->>Client: previewAudience(request)
+    Client->>API: POST /v1/audiences/preview (JSON)
+    API->>API: Limit body and decode strict JSON
+    API->>Validator: ValidatePreviewRequest
+    alt Invalid request
+        Validator-->>API: Field errors
+        API-->>Client: HTTP 400 error envelope
+    else Valid request
+        Validator-->>API: No errors
+        API->>Evaluator: Evaluate(request context, request)
+        Evaluator->>SQLite: Query users and matching event counts
+        SQLite-->>Evaluator: Matching IDs and condition counts
+        Evaluator-->>API: PreviewResponse with evidence
+        API-->>Client: HTTP 200 JSON response
+    end
+    Client-->>App: Response or ApiError
+    App->>Results: Update result or error state
+    Results-->>Operator: Render members, evidence, or error
+```
 
 ## API contract and validation
 
