@@ -1,80 +1,33 @@
 # Architectural Design Document
 
-## 1. Data Model
-The persistence layer uses SQLite via a pure-Go driver (`modernc.org/sqlite`), eliminating CGO/GCC toolchain dependencies while providing deterministic local evaluation across environments.
+This document describes the architecture implemented in this repository. The application is a small audience preview tool: an operator defines event-count rules and evaluates them against anonymous users and their recorded events.
 
-The schema separates users from events:
-```sql
-CREATE TABLE users (
-    anonymous_id TEXT PRIMARY KEY,
-    created_at   TEXT NOT NULL
-);
+## Components and preview flow
 
-CREATE TABLE events (
-    id           TEXT PRIMARY KEY,
-    anonymous_id TEXT NOT NULL,
-    event_type   TEXT NOT NULL,
-    timestamp    TEXT NOT NULL,
-    FOREIGN KEY(anonymous_id) REFERENCES users(anonymous_id)
-);
+The frontend is a React and TypeScript single-page application built with Vite. `App` owns the selected `asOf` time, request/result state, loading and error state, and the last request for retry. `AudienceForm` builds a named set of conditions and performs basic client-side checks; `AudienceResults` displays matching members, evidence, empty/loading states, and retryable errors. `Header` displays the as-of date. The typed API client selects its base URL from `VITE_API_URL`, or uses localhost during local development and the configured hosted backend otherwise. It submits previews with `fetch`.
 
-CREATE INDEX idx_events_type_time ON events(event_type, timestamp, anonymous_id);
-CREATE INDEX idx_events_user ON events(anonymous_id);
-```
+The backend is a Go HTTP service. `cmd/server` reads configuration, opens and seeds the SQLite store, constructs the evaluator and API handler, and serves HTTP. The API layer owns routing, JSON decoding, validation, response envelopes, CORS, request logging, and panic recovery. The validator enforces the domain contract; the evaluator builds and runs the SQLite query; the store owns schema initialization and deterministic sample data.
 
-**Key Rationale:**
-- Separating `users` from `events` provides a stable user universe. A visitor who performed zero events within a lookback window is still evaluated.
-- The composite index `(event_type, timestamp, anonymous_id)` covers the exact lookup pattern used by windowed condition filters, allowing index range scans without full table scans.
+For a preview, the form sends `POST /v1/audiences/preview` with JSON. The handler caps the body at 1 MiB, rejects unknown JSON fields, decodes a `PreviewRequest`, validates it, then invokes the evaluator with the request context. The evaluator returns matching members and evidence. The handler serializes a JSON response, which the frontend renders. A failed fetch or non-2xx response is represented as an `ApiError`; the UI retains the request so the operator can retry.
 
----
+## API contract and validation
 
-## 2. Rule-Evaluation Choice
-Audience conditions are combined with logical `AND`, supporting `at_least` and `exactly` operators.
+The request contains `name`, `asOf`, and `conditions`. Each condition contains `eventType`, `operator`, `count`, and `withinDays`. Supported event types are `page_view`, `product_view`, `add_to_cart`, `checkout_started`, and `purchase`. Supported operators are `at_least` and `exactly`. Conditions are ANDed: every condition must pass for a user to qualify.
 
-### Dynamic SQL CTE Aggregation
-Rather than pulling unaggregated event streams into application memory (which causes high GC pressure and OOM risks on large cohorts), evaluation is pushed entirely into SQLite via dynamically constructed Common Table Expressions (CTEs):
+The backend requires a nonblank name of at most 256 characters, a parseable RFC 3339 timestamp (fractional seconds are accepted) or ISO date, and 1–25 conditions. Counts must be nonnegative; windows must be 1–365 days. Invalid JSON and domain validation both return HTTP 400 with an `error`, `message`, and structured `details` entries (`field`, `issue`). The body limit and strict unknown-field decoding also prevent oversized or misspelled payloads from being silently accepted. Evaluation failures return HTTP 500 with an `evaluation_error` envelope; recovered panics return `internal_server_error`. Successful previews return HTTP 200 with the submitted name and as-of string, a `total`, and a `members` array. Each member has an `anonymousId` and one evidence item per condition, containing its event type and observed count. Results are ordered by anonymous ID. `GET /health` returns status, build version (default `dev`), and current UTC timestamp.
 
-```sql
-WITH user_universe AS (
-  SELECT anonymous_id FROM users
-),
-c0 AS (
-  SELECT anonymous_id, COUNT(*) AS cnt
-  FROM events
-  WHERE event_type = ? AND timestamp >= ? AND timestamp <= ?
-  GROUP BY anonymous_id
-)
-SELECT u.anonymous_id, COALESCE(c0.cnt, 0)
-FROM user_universe u
-LEFT JOIN c0 ON u.anonymous_id = c0.anonymous_id
-WHERE COALESCE(c0.cnt, 0) >= ?;
-```
+## Persistence and evaluation
 
-**Why CTEs over alternatives:**
-- **Handling Non-Occurrence (`count == 0`):** Filtering directly (`WHERE event_type = 'purchase' GROUP BY anonymous_id HAVING count = 0`) fails because non-purchasers have no purchase rows to group. Left-joining each condition CTE to `user_universe` produces `NULL` for inactive users, which `COALESCE(..., 0)` turns into `0`.
-- **Injection Safety:** All column aliases and CTE structures are static/programmatic, while event types, timestamp strings, and count thresholds are bound strictly as parameterized placeholders (`?`).
-- **Granular Evidence:** Observed counts for each condition are projected directly in the `SELECT` clause, generating per-user evidence in a single database round-trip.
+The store uses SQLite through the pure-Go `modernc.org/sqlite` driver. Startup creates `users(anonymous_id PRIMARY KEY, created_at)` and `events(id PRIMARY KEY, anonymous_id, event_type, timestamp)`, with an event-to-user foreign key. Indexes cover `(event_type, timestamp, anonymous_id)` and `anonymous_id`. The store limits the pool to one open connection. By default, startup seeds only an empty user table in a transaction. The deterministic dataset is anchored at `2026-09-29T00:00:00Z` and includes matching users, in-window purchasers, insufficient and stale activity, events after `asOf`, exact window-boundary events, and users with other event types. `-reset-seed` replaces the sample data; `-seed=false` disables automatic seeding.
 
----
+Evaluation is performed in SQLite rather than loading event streams into Go. A `user_universe` CTE selects all known users. Each condition adds a CTE that groups matching event rows by user and counts rows for the requested type and time range. The query left-joins these counts to the universe, converts missing counts to zero with `COALESCE`, applies the operator and threshold for every condition, and selects the counts alongside each matching ID. Those projected counts become the response evidence. Keeping users as the starting universe is essential for rules such as exactly zero purchases: users with no matching event rows still receive count zero. Query values (event types, bounds, thresholds) are bound parameters; generated aliases and SQL structure are internal.
 
-## 3. Time-Window Decision
-The lookback period is defined as:
-$$\text{Window} = [\text{asOf} - (\text{withinDays} \times 24\text{ hours}),\, \text{asOf}]$$
+Each condition uses an inclusive window from `asOf.AddDate(0, 0, -withinDays)` through `asOf`, with UTC-normalized RFC 3339 bounds. Events exactly at either boundary count, and later events do not. The sample data exercises these semantics. The UI submits its as-of value; preview evaluation does not depend on the server's current time.
 
-- **Inclusive Bounds:** Evaluated as `timestamp >= window_start AND timestamp <= asOf`. A user who viewed a product exactly at `asOf` or at `asOf - withinDays` is included.
-- **UTC RFC 3339 Normalization:** All timestamps are parsed into Go `time.Time` and formatted as standard UTC RFC 3339 strings (`YYYY-MM-DDTHH:MM:SSZ`). Because ISO 8601 strings in UTC sort lexicographically identical to chronological order, SQLite string comparisons are exact.
-- **Future Event Isolation:** Events with `timestamp > asOf` are strictly excluded. The engine evaluates historical state as it existed at `asOf`, guaranteeing reproducibility regardless of the current server clock.
+## Runtime and operational behavior
 
----
+The server listens on port 8080 by default. `-port` or `PORT` sets the port; `-db` or `DB_PATH` sets the SQLite path (default `audience.db`, with `:memory:` supported). `-seed` defaults true and `-reset-seed` defaults false. The HTTP server sets 10-second read, 15-second write, and 60-second idle timeouts. Middleware adds permissive CORS headers, structured request logs without request bodies, and panic recovery. The health endpoint is an HTTP liveness response; it does not probe the database on every request. On interrupt or SIGTERM, the process calls `http.Server.Shutdown` with a five-second deadline, then closes the database through deferred cleanup.
 
-## 4. Scaling and Product Trade-Offs
+## Future considerations
 
-### Analytical Scaling vs. Relational Simplicity
-SQLite is optimal for local development, reproducible tests, and intern assignment evaluation. However, in production with billions of behavioral events:
-- **Write/Read Contention:** SQLite's file-level locking limits concurrent writes during real-time event streaming.
-- **OLAP vs. OLTP:** Row-oriented relational databases suffer when scanning billions of rows to compute counts across multiple time windows.
-
-### Recommended Production Architecture
-1. **Columnar Event Storage (e.g., ClickHouse or DuckDB):** Store append-only events partitioned by month and hashed by `anonymous_id`. Columnar compression achieves 5–10x space reduction.
-2. **Roaring Bitmaps for Pre-Aggregation:** Instead of scanning raw events at query time, pre-aggregate daily active user bitmaps by `(event_type, date)`. Lookback evaluation becomes bitwise `AND`/`OR` operations across daily bitmaps, completing audience previews across 100M+ users in tens of milliseconds.
-3. **Async Streaming Architecture:** For interactive ad-hoc exploration, return fast count estimates using HyperLogLog; queue exact cohort extraction as asynchronous jobs dispatched to worker pools.
+The current implementation is a single Go service backed by SQLite and synchronous exact evaluation. If measured workload or deployment needs outgrow that setup, possible recommendations include a server database for concurrent writes, partitioned or columnar event storage for large analytical scans, pre-aggregated counts/bitmaps, or asynchronous jobs for large exports. These are options for future investigation, not components or capabilities currently implemented here.
