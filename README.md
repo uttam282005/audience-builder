@@ -21,6 +21,22 @@ The system consists of two independently runnable applications:
 - **Backend (`backend/`)**: A Go HTTP service powered by the Go standard library and SQLite (`modernc.org/sqlite`, 100% pure Go, no CGO required). Evaluates audience conditions using dynamic Common Table Expression (CTE) queries, correctly accounting for non-occurrence (`count == 0`) and temporal reproducibility via an `asOf` timestamp.
 - **Frontend (`frontend/`)**: A React + TypeScript operator interface built with Vite. Features keyboard-operable condition builders, accessible semantic HTML, real-time backend health monitoring, and comprehensive states (idle, loading, validation, empty results, and error with retry).
 
+```mermaid
+flowchart LR
+    Operator([Operator]) -->|Submit conditions| Frontend["Frontend<br/>React and TypeScript"]
+    Frontend -->|POST /v1/audiences/preview| API["Go API handler"]
+    API -->|Validate request| Validator["Domain validator"]
+    Validator -->|Valid request| API
+    API -->|Evaluate request| Evaluator["Audience evaluator"]
+    Evaluator -->|SQL query| SQLite[("SQLite store<br/>users and events")]
+    SQLite -->|Matching IDs and counts| Evaluator
+    Evaluator -->|PreviewResponse with evidence| API
+    API -->|JSON response| Frontend
+    Frontend -->|Render members, evidence, or error| Operator
+```
+
+The preview request passes through backend validation before evaluation. The API returns the result or validation error as JSON, and the frontend renders the corresponding state.
+
 ```
 audience-builder/
 ├── SPEC.md                    # Master engineering specification
