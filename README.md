@@ -26,7 +26,7 @@ audience-builder/
 ├── SPEC.md                    # Master engineering specification
 ├── README.md                  # Prerequisites, run/test commands, and user guide
 ├── docs/
-│   ├── DESIGN.md              # Architecture design document (≤750 words)
+│   ├── SYSTEM_DESIGN.md       # Implemented architecture and operational design
 │   └── AI_USAGE.md            # AI tools usage log and verification audit
 ├── backend/                   # Go HTTP backend & SQLite evaluator
 │   ├── cmd/server/main.go     # Server entry point
@@ -244,5 +244,5 @@ The seed dataset contains deterministic test personas calibrated against referen
 ## Documentation Links
 
 - [Master Engineering Specification (SPEC.md)](SPEC.md)
-- [Architectural Design Document (docs/DESIGN.md)](docs/DESIGN.md)
+- [System Design (docs/SYSTEM_DESIGN.md)](docs/SYSTEM_DESIGN.md)
 - [AI Usage Log (docs/AI_USAGE.md)](docs/AI_USAGE.md)
